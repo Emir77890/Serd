@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Интерактивное сердечко — Любовь</title>
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Montserrat:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#fff6fb;
+      --pink-1:#ff6fa3;
+      --pink-2:#ffb6d5;
+      --accent:#ff4d85;
+      --muted:#7a5870;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Montserrat,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:linear-gradient(180deg,var(--bg),#fff);overflow:hidden;display:flex;align-items:center;justify-content:center}
+
+    /* Main stage */
+    .stage{position:relative;width:100%;height:100vh;max-width:980px;background:transparent;overflow:hidden}
+
+    /* trailing hearts container */
+    #trail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+    .trail-heart{position:absolute;width:22px;height:22px;transform-origin:center center;pointer-events:none;opacity:0;animation:trail 900ms linear forwards}
+    .trail-heart:before,.trail-heart:after{content:'';position:absolute;width:12px;height:18px;border-radius:12px 12px 0 0;left:5px;top:0}
+    .trail-heart:before{transform:rotate(-45deg);}
+    .trail-heart:after{transform:rotate(45deg)}
+    /* color variations */
+    .trail-heart.p1:before,.trail-heart.p1:after{background:var(--pink-1)}
+    .trail-heart.p2:before,.trail-heart.p2:after{background:var(--pink-2)}
+    .trail-heart.p3:before,.trail-heart.p3:after{background:var(--accent)}
+
+    @keyframes trail{
+      0%{opacity:1;transform:translateY(0) scale(0.85) rotate(0)}
+      100%{opacity:0;transform:translateY(-120px) scale(1.1) rotate(20deg)}
+    }
+
+    /* bottom button */
+    #cta{
+      position:absolute;left:50%;transform:translateX(-50%);bottom:32px;background:linear-gradient(180deg,var(--pink-1),var(--accent));color:white;padding:12px 20px;border-radius:32px;font-weight:700;box-shadow:0 8px 24px rgba(255,77,133,0.22);border:none;cursor:pointer;font-size:18px;display:none}
+    #cta.pulse{animation:pulse 1300ms infinite}
+    @keyframes pulse{0%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.06)}100%{transform:translateX(-50%) scale(1)} }
+
+    /* big heart composition */
+    #bigHeartWrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80vmin;height:80vmin;max-width:680px;max-height:680px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+    #bigHeart{position:relative;width:100%;height:100%;display:grid;place-items:center;visibility:hidden}
+    .mini-heart{position:absolute;width:14px;height:14px;transform-origin:center center;opacity:0;animation:pop 600ms cubic-bezier(.2,.9,.3,1) forwards}
+    .mini-heart:before,.mini-heart:after{content:'';position:absolute;width:8px;height:12px;border-radius:8px 8px 0 0;left:3px;top:0}
+    .mini-heart:before{transform:rotate(-45deg)}
+    .mini-heart:after{transform:rotate(45deg)}
+    .mini-heart.p1:before,.mini-heart.p1:after{background:var(--pink-1)}
+    .mini-heart.p2:before,.mini-heart.p2:after{background:var(--pink-2)}
+
+    @keyframes pop{0%{transform:translateY(8px) scale(0.6);opacity:0}60%{opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
+
+    /* center message */
+    #message{
+      position:absolute;z-index:5;pointer-events:none;text-align:center;font-family:Pacifico, 'Pacifico', cursive;font-size:min(5.4vmin,44px);color:white;text-shadow:0 6px 18px rgba(0,0,0,0.18);opacity:0;transform:scale(0.9);transition:all 420ms ease}
+    #message.show{opacity:1;transform:scale(1)}
+
+    /* small helper text */
+    .hint{position:absolute;left:16px;top:16px;color:var(--muted);font-size:14px}
+
+    /* mobile tweaks */
+    @media (max-width:600px){
+      #cta{font-size:16px;padding:10px 16px}
+      .trail-heart{width:18px;height:18px}
+      .mini-heart{width:11px;height:11px}
+      #message{font-size:6.6vw}
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="hint">Проведи пальцем по экрану — сердечки последуют за тобой</div>
+
+    <div id="trail"></div>
+
+    <div id="bigHeartWrap">
+      <div id="bigHeart"></div>
+      <div id="message">Ты мне нравишься ❤</div>
+    </div>
+
+    <button id="cta">Нажми сюда</button>
+  </div>
+
+  <script>
+    // Простая утилита объединения событий (мышь/прикосновение)
+    const stage = document.getElementById('stage');
+    const trail = document.getElementById('trail');
+    const cta = document.getElementById('cta');
+    const bigHeart = document.getElementById('bigHeart');
+    const bigWrap = document.getElementById('bigHeartWrap');
+    const message = document.getElementById('message');
+
+    let showedCTA = false;
+    let ctaTimer = null;
+    let interactionStarted = false;
+
+    function randChoice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+    function createTrailHeart(x,y){
+      const el = document.createElement('div');
+      el.className = 'trail-heart ' + randChoice(['p1','p2','p3']);
+      // position center of the heart at the pointer
+      el.style.left = (x - 11) + 'px';
+      el.style.top  = (y - 11) + 'px';
+      // random rotate and scale
+      el.style.transform = `rotate(${(Math.random()*60-30)}deg) scale(${0.85+Math.random()*0.35})`;
+      trail.appendChild(el);
+      // cleanup after animation
+      el.addEventListener('animationend', ()=> el.remove());
+    }
+
+    function onPointerMove(x,y){
+      createTrailHeart(x,y);
+      if(!interactionStarted){
+        interactionStarted = true;
+        // show CTA after 2200ms from first interaction
+        ctaTimer = setTimeout(()=>{
+          showedCTA = true;
+          cta.style.display = 'block';
+          cta.classList.add('pulse');
+        },2200);
+      }
+    }
+
+    // pointer event handlers
+    function handlePointer(e){
+      const p = (e.touches && e.touches[0]) || e;
+      const rect = stage.getBoundingClientRect();
+      const x = p.clientX - rect.left;
+      const y = p.clientY - rect.top;
+      onPointerMove(x,y);
+    }
+
+    // support touch and mouse
+    stage.addEventListener('touchmove', (e)=>{ e.preventDefault(); handlePointer(e); }, {passive:false});
+    stage.addEventListener('mousemove', (e)=>{ if(e.buttons) handlePointer(e); });
+    stage.addEventListener('touchstart', (e)=>{ handlePointer(e); });
+
+    // CTA action: build big heart from mini hearts
+    cta.addEventListener('click', ()=>{
+      cta.style.display = 'none';
+      cta.classList.remove('pulse');
+      buildBigHeart();
+    });
+
+    function buildBigHeart(){
+      bigHeart.innerHTML = '';
+      bigHeart.style.visibility = 'visible';
+
+      // parametric heart equation (classic) scaled to container
+      const w = bigHeart.clientWidth;
+      const h = bigHeart.clientHeight;
+      const pts = [];
+      const scale = Math.min(w,h)/34; // empirical
+      for(let t=0; t<Math.PI*2; t+=0.12){
+        // heart curve
+        const x = 16*Math.pow(Math.sin(t),3);
+        const y = 13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+        // transform to pixel coordinates and invert y
+        const px = (w/2) + x*scale;
+        const py = (h/2) - y*scale;
+        pts.push({x:px,y:py});
+      }
+
+      // fill inside with more points
+      const filled = [];
+      for(let i=0;i<300;i++){
+        // choose random angle and radius to scatter inside
+        const t = Math.random()*Math.PI*2;
+        const r = Math.random();
+        // importance sampling: use heart curve as center
+        const base = pts[Math.floor(Math.random()*pts.length)];
+        const jitterX = (Math.random()-0.5)*18;
+        const jitterY = (Math.random()-0.5)*18;
+        filled.push({x: base.x + jitterX*r, y: base.y + jitterY*r});
+      }
+
+      const all = [...pts, ...filled];
+      // create mini hearts
+      all.forEach((p,i)=>{
+        const el = document.createElement('div');
+        el.className = 'mini-heart ' + (Math.random()>0.5? 'p1':'p2');
+        el.style.left = (p.x - 7)+'px';
+        el.style.top  = (p.y - 7)+'px';
+        // stagger animation for a nice pop
+        el.style.animationDelay = (i*6)+'ms';
+        // random rotation
+        el.style.transform = `rotate(${(Math.random()*60-30)}deg)`;
+        bigHeart.appendChild(el);
+      });
+
+      // show central message after the mini hearts popped
+      setTimeout(()=>{
+        message.classList.add('show');
+      }, 900);
+
+      // allow tapping big heart to change message
+      bigHeart.addEventListener('click', ()=>{
+        const textOptions = ['Ты мне нравишься ❤','Твоё сердечко','Сердечко для тебя','Люблю тебя'];
+        message.textContent = textOptions[Math.floor(Math.random()*textOptions.length)];
+      });
+    }
+
+    // small UX: if user doesn't interact, show CTA after 6s
+    setTimeout(()=>{
+      if(!interactionStarted && !showedCTA){
+        cta.style.display = 'block';
+        cta.classList.add('pulse');
+      }
+    },6000);
+
+    // accessibility: allow keyboard activation
+    cta.addEventListener('keyup',(e)=>{ if(e.key==='Enter' || e.key===' ') cta.click(); });
+
+    // prevent overscroll on mobile
+    document.body.addEventListener('touchmove', function(e){ if(e.target === stage || stage.contains(e.target)) e.preventDefault(); }, {passive:false});
+
+  </script>
+</body>
+</html>
